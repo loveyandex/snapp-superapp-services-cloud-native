@@ -1,0 +1,7 @@
+apiVersion: v2
+name: food-service
+description: Food Service
+type: application
+version: 1.0.0
+appVersion: "1.0.0"
+

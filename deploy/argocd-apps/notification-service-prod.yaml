@@ -1,0 +1,30 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: notification-service-prod
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/snapp-superapp/superapp-ecommerce.git
+    targetRevision: main
+    path: deploy/helm/notification-service
+    helm:
+      valueFiles:
+        - values.yaml
+      values: |
+        replicaCount: 3
+        image:
+          tag: "prod-latest"
+        env:
+          KAFKA_BOOTSTRAP_SERVERS: kafka.prod.svc.cluster.local:9092
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: prod
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+

@@ -1,0 +1,30 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: passenger-service-staging
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/snapp-superapp/superapp-ecommerce.git
+    targetRevision: main
+    path: deploy/helm/passenger-service
+    helm:
+      valueFiles:
+        - values.yaml
+      values: |
+        image:
+          tag: "staging-latest"
+        env:
+          DB_HOST: postgres-passenger.staging.svc.cluster.local
+          KAFKA_BOOTSTRAP_SERVERS: kafka.staging.svc.cluster.local:9092
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: staging
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+

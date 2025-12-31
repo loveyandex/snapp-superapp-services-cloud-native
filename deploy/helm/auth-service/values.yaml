@@ -1,0 +1,39 @@
+replicaCount: 2
+
+image:
+  repository: ghcr.io/snapp-superapp/auth-service
+  tag: "latest"
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  port: 8080
+
+ingress:
+  enabled: false
+
+env:
+  DB_HOST: postgres-auth
+  DB_PORT: "5432"
+  DB_NAME: snapp_auth
+  DB_USER: postgres
+  DB_PASSWORD: postgres
+  KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+  JWT_SECRET: change-me-in-production
+  JWT_EXPIRATION: "3600000"
+  JWT_REFRESH_EXPIRATION: "86400000"
+
+resources:
+  limits:
+    cpu: 500m
+    memory: 512Mi
+  requests:
+    cpu: 250m
+    memory: 256Mi
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 80
+

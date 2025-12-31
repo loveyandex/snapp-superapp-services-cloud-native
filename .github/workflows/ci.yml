@@ -1,0 +1,170 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_PREFIX: snapp-superapp
+
+jobs:
+  detect-changes:
+    runs-on: ubuntu-latest
+    outputs:
+      services: ${{ steps.changes.outputs.services }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Detect changed services
+        id: changes
+        run: |
+          SERVICES=""
+          if git diff --name-only ${{ github.event.before }} ${{ github.sha }} | grep -q "services/auth-service-java"; then
+            SERVICES="$SERVICES auth-service"
+          fi
+          if git diff --name-only ${{ github.event.before }} ${{ github.sha }} | grep -q "services/payment-service-java"; then
+            SERVICES="$SERVICES payment-service"
+          fi
+          if git diff --name-only ${{ github.event.before }} ${{ github.sha }} | grep -q "services/passenger-service-go"; then
+            SERVICES="$SERVICES passenger-service"
+          fi
+          if git diff --name-only ${{ github.event.before }} ${{ github.sha }} | grep -q "services/driver-service-go"; then
+            SERVICES="$SERVICES driver-service"
+          fi
+          if git diff --name-only ${{ github.event.before }} ${{ github.sha }} | grep -q "services/food-service-go"; then
+            SERVICES="$SERVICES food-service"
+          fi
+          if git diff --name-only ${{ github.event.before }} ${{ github.sha }} | grep -q "services/market-service-go"; then
+            SERVICES="$SERVICES market-service"
+          fi
+          if git diff --name-only ${{ github.event.before }} ${{ github.sha }} | grep -q "services/notification-service-go"; then
+            SERVICES="$SERVICES notification-service"
+          fi
+          echo "services=$SERVICES" >> $GITHUB_OUTPUT
+
+  test-java:
+    needs: detect-changes
+    if: contains(needs.detect-changes.outputs.services, 'auth-service') || contains(needs.detect-changes.outputs.services, 'payment-service')
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: [auth-service-java, payment-service-java]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v3
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+      - name: Cache Maven dependencies
+        uses: actions/cache@v3
+        with:
+          path: ~/.m2
+          key: ${{ runner.os }}-m2-${{ hashFiles('**/pom.xml') }}
+      - name: Run tests
+        working-directory: services/${{ matrix.service }}
+        run: mvn test
+
+  test-go:
+    needs: detect-changes
+    if: contains(needs.detect-changes.outputs.services, 'passenger-service') || contains(needs.detect-changes.outputs.services, 'driver-service') || contains(needs.detect-changes.outputs.services, 'food-service') || contains(needs.detect-changes.outputs.services, 'market-service') || contains(needs.detect-changes.outputs.services, 'notification-service')
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: [passenger-service-go, driver-service-go, food-service-go, market-service-go, notification-service-go]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Go
+        uses: actions/setup-go@v4
+        with:
+          go-version: '1.21'
+      - name: Run tests
+        working-directory: services/${{ matrix.service }}
+        run: go test ./...
+
+  build-and-push:
+    needs: [detect-changes, test-java, test-go]
+    runs-on: ubuntu-latest
+    if: needs.detect-changes.outputs.services != ''
+    strategy:
+      matrix:
+        include:
+          - service: auth-service-java
+            image: auth-service
+            dockerfile: services/auth-service-java/Dockerfile
+          - service: payment-service-java
+            image: payment-service
+            dockerfile: services/payment-service-java/Dockerfile
+          - service: passenger-service-go
+            image: passenger-service
+            dockerfile: services/passenger-service-go/Dockerfile
+          - service: driver-service-go
+            image: driver-service
+            dockerfile: services/driver-service-go/Dockerfile
+          - service: food-service-go
+            image: food-service
+            dockerfile: services/food-service-go/Dockerfile
+          - service: market-service-go
+            image: market-service
+            dockerfile: services/market-service-go/Dockerfile
+          - service: notification-service-go
+            image: notification-service
+            dockerfile: services/notification-service-go/Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Log in to Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}/${{ matrix.image }}
+          tags: |
+            type=ref,event=branch
+            type=ref,event=pr
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,prefix={{branch}}-
+      - name: Build and push
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  update-helm:
+    needs: [build-and-push]
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Update Helm values
+        run: |
+          IMAGE_TAG=$(echo ${{ github.sha }} | cut -c1-7)
+          for service in auth-service payment-service passenger-service driver-service food-service market-service notification-service; do
+            if [ -f "deploy/helm/$service/values.yaml" ]; then
+              sed -i "s/tag:.*/tag: \"$IMAGE_TAG\"/" deploy/helm/$service/values.yaml
+            fi
+          done
+      - name: Commit changes
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+          git add deploy/helm/*/values.yaml
+          git commit -m "Update image tags to ${{ github.sha }}" || exit 0
+          git push
+

@@ -1,0 +1,30 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "api-gateway.fullname" . }}-config
+  labels:
+    {{- include "api-gateway.labels" . | nindent 4 }}
+data:
+  kong.yml: |
+    _format_version: "3.0"
+    services:
+    {{- range .Values.routes }}
+    - name: {{ .name }}
+      url: http://{{ .service }}:{{ .service_port }}
+      routes:
+      - name: {{ .name }}-route
+        paths:
+        {{- range .paths }}
+        - {{ . }}
+        {{- end }}
+        strip_path: {{ .strip_path }}
+      plugins:
+      {{- range $.Values.plugins }}
+      - name: {{ .name }}
+        config:
+        {{- range $key, $value := .config }}
+          {{ $key }}: {{ $value | toYaml | nindent 10 }}
+        {{- end }}
+      {{- end }}
+    {{- end }}
+

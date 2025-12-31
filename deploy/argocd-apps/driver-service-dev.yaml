@@ -1,0 +1,30 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: driver-service-dev
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/snapp-superapp/superapp-ecommerce.git
+    targetRevision: main
+    path: deploy/helm/driver-service
+    helm:
+      valueFiles:
+        - values.yaml
+      values: |
+        image:
+          tag: "dev-latest"
+        env:
+          DB_HOST: postgres-driver.dev.svc.cluster.local
+          KAFKA_BOOTSTRAP_SERVERS: kafka.dev.svc.cluster.local:9092
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: dev
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+

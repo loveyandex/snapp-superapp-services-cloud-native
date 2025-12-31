@@ -1,0 +1,7 @@
+apiVersion: v2
+name: api-gateway
+description: Kong API Gateway for Superapp
+type: application
+version: 1.0.0
+appVersion: "3.4"
+

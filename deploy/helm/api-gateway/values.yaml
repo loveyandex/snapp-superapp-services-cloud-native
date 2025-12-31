@@ -1,0 +1,103 @@
+replicaCount: 2
+
+image:
+  repository: kong
+  tag: "3.4"
+  pullPolicy: IfNotPresent
+
+service:
+  type: LoadBalancer
+  port: 80
+  targetPort: 8000
+
+ingress:
+  enabled: true
+  className: "nginx"
+  annotations:
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+  hosts:
+    - host: api.snapp-superapp.local
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: api-gateway-tls
+      hosts:
+        - api.snapp-superapp.local
+
+env:
+  database: "off"
+  declarative_config: "/kong/kong.yml"
+
+plugins:
+  - name: rate-limiting
+    config:
+      minute: 100
+      hour: 1000
+  - name: cors
+    config:
+      origins:
+        - "*"
+      methods:
+        - GET
+        - POST
+        - PUT
+        - DELETE
+        - OPTIONS
+      headers:
+        - Accept
+        - Authorization
+        - Content-Type
+
+routes:
+  - name: auth-service
+    paths:
+      - /auth
+    strip_path: false
+    service: auth-service
+    service_port: 8080
+  - name: passenger-service
+    paths:
+      - /passenger
+    strip_path: false
+    service: passenger-service
+    service_port: 8080
+  - name: driver-service
+    paths:
+      - /driver
+    strip_path: false
+    service: driver-service
+    service_port: 8080
+  - name: food-service
+    paths:
+      - /food
+    strip_path: false
+    service: food-service
+    service_port: 8080
+  - name: market-service
+    paths:
+      - /market
+    strip_path: false
+    service: market-service
+    service_port: 8080
+  - name: payment-service
+    paths:
+      - /payment
+    strip_path: false
+    service: payment-service
+    service_port: 8080
+
+resources:
+  limits:
+    cpu: 500m
+    memory: 512Mi
+  requests:
+    cpu: 250m
+    memory: 256Mi
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 80
+
