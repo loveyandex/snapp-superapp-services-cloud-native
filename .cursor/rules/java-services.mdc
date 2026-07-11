@@ -1,0 +1,53 @@
+---
+description: Spring Boot conventions for Java microservices
+globs: services/**/*-java/**
+alwaysApply: false
+---
+
+# Java Service Conventions
+
+Stack: Spring Boot 3.2, Java 17, Maven, PostgreSQL, Micrometer, OpenTelemetry.
+
+## Package Structure
+
+Base package: `com.snapp.superapp.{service}`
+
+```
+src/main/java/com/snapp/superapp/{service}/
+├── {Service}Application.java
+├── controller/     # REST endpoints
+├── service/        # Business logic
+├── repository/     # Spring Data JPA
+├── model/          # JPA entities
+├── dto/            # Request/response records
+└── config/         # Security, beans
+```
+
+## REST Patterns
+
+- Controller prefix matches Kong route: `@RequestMapping("/auth")`, `@RequestMapping("/payment")`
+- Use `@Valid` on request DTOs; return `ResponseEntity<T>`
+- Register Micrometer counters in controller constructor via `MeterRegistry`
+
+```java
+// ✅ GOOD — metrics + validation
+@PostMapping("/login")
+public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request) {
+    loginCounter.increment();
+    return ResponseEntity.ok(authService.login(request));
+}
+```
+
+## Configuration
+
+- Settings in `src/main/resources/application.yml`
+- Externalize DB and JWT config via env vars (match Helm `values.yaml` keys)
+- Port: `8080`
+
+## Docker
+
+Multi-stage build: `maven:3.9-eclipse-temurin-17` → `eclipse-temurin:17-jre-alpine`, expose 8080.
+
+## Testing
+
+Run from service directory: `mvn test`. CI runs tests only when the service directory changes.

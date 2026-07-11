@@ -1,0 +1,45 @@
+---
+description: Go/Gin conventions for Go microservices
+globs: services/**/*-go/**
+alwaysApply: false
+---
+
+# Go Service Conventions
+
+Stack: Go 1.21, Gin, `database/sql` + lib/pq, segmentio/kafka-go, Prometheus client, OpenTelemetry.
+
+## Structure
+
+Single-package `main.go` per service (match existing services). Key sections:
+1. Prometheus metric vars + `init()` registration
+2. Domain structs with JSON tags
+3. `main()` — DB/Kafka setup, Gin routes, server start
+4. Handler functions
+5. `getEnv(key, default)` helper
+
+## REST Patterns
+
+- Route group matches service prefix: `r.Group("/passenger")`, `r.Group("/driver")`
+- Use Gin binding tags: `binding:"required"` on request structs
+- Increment Prometheus counters/histograms in handlers with label dimensions
+
+```go
+// ✅ GOOD — structured handler with metrics
+rideRequestsTotal.WithLabelValues("created").Inc()
+c.JSON(http.StatusCreated, ride)
+```
+
+## Infrastructure
+
+- DB via env vars with `sslmode=disable` for local dev
+- Kafka writer/reader via `KAFKA_BOOTSTRAP_SERVERS`
+- Expose `/health` and `/metrics` (promhttp) on the Gin router
+- Port: `8080`
+
+## Docker
+
+Multi-stage: `golang:1.21-alpine` build with `CGO_ENABLED=0`, runtime `alpine:latest` with ca-certificates.
+
+## Testing
+
+Run from service directory: `go test ./...`. Add `_test.go` files alongside handlers when adding tests.

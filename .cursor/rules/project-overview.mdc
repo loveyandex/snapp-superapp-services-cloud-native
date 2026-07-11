@@ -1,0 +1,61 @@
+---
+description: Core architecture and conventions for the Snapp superapp microservices monorepo
+alwaysApply: true
+---
+
+# Snapp Superapp Platform
+
+Cloud-native microservices monorepo: Go + Java services, Kong API Gateway, Kafka events, Helm + Argo CD GitOps.
+
+## Repository Layout
+
+- `services/{name}-service-java/` — Spring Boot 3.2 / Java 17 (auth, payment)
+- `services/{name}-service-go/` — Go 1.21 / Gin (passenger, driver, food, market, notification)
+- `deploy/helm/{name}-service/` — Helm chart per service (no `-java`/`-go` suffix)
+- `deploy/argocd-apps/` — Argo CD apps: `{service}-dev|staging|prod.yaml`
+- `deploy/k8s-base/` — Shared K8s manifests (namespaces, ingress, monitoring)
+- `scripts/` — CI helper scripts (`detect_changed_services.sh`, `update_helm_values.sh`)
+
+## Service Naming Map
+
+| Source directory | Helm chart / image name |
+|---|---|
+| `auth-service-java` | `auth-service` |
+| `payment-service-java` | `payment-service` |
+| `passenger-service-go` | `passenger-service` |
+| `driver-service-go` | `driver-service` |
+| `food-service-go` | `food-service` |
+| `market-service-go` | `market-service` |
+| `notification-service-go` | `notification-service` |
+
+Images: `ghcr.io/snapp-superapp/{service-name}`
+
+## Cross-Cutting Requirements
+
+Every service must expose:
+- `GET /health` — liveness/readiness
+- `GET /metrics` — Prometheus metrics
+
+Environment variables (use `getEnv` with defaults in Go, `application.yml` in Java):
+- `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`
+- `KAFKA_BOOTSTRAP_SERVERS` (where applicable)
+
+Kafka topics: `ride_events`, `driver_events`, `payment_events`, `order_events`
+
+API routes are prefixed by service name via Kong: `/auth/*`, `/payment/*`, `/passenger/*`, etc.
+
+## Development Commands
+
+```bash
+make local-up    # Start Postgres + Kafka via docker-compose
+make test        # Run all service tests
+make build       # Build all services
+```
+
+When adding a new service, also add: Dockerfile, Helm chart, Argo CD apps (dev/staging/prod), and CI detection in `.github/workflows/ci.yml`.
+
+## Change Scope
+
+- Keep changes scoped to the affected service and its deploy artifacts.
+- Do not commit secrets; use env vars or K8s secrets.
+- Do not manually edit image tags in `values.yaml` on `main` — CI updates them.

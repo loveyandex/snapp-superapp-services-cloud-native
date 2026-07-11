@@ -1,0 +1,40 @@
+---
+description: CI/CD pipeline and automation conventions
+globs: .github/**,scripts/**,Makefile
+alwaysApply: false
+---
+
+# CI/CD Conventions
+
+## GitHub Actions (`.github/workflows/ci.yml`)
+
+Pipeline flow: detect changes → test → build & push Docker → update Helm values → commit tags.
+
+- Registry: `ghcr.io`, prefix: `snapp-superapp`
+- Java tests: `mvn test` in `services/{service}-java/`
+- Go tests: `go test ./...` in `services/{service}-go/`
+- Images tagged with branch name + commit SHA
+- Helm `values.yaml` tag updates only on pushes to `main`
+
+When modifying a service, ensure CI change-detection `grep` paths include the new service directory.
+
+## Scripts
+
+- `scripts/detect_changed_services.sh` — diff-based service detection
+- `scripts/update_helm_values.sh` — updates `deploy/helm/{service}/values.yaml` image tag
+
+## Makefile Targets
+
+| Target | Purpose |
+|---|---|
+| `make test` | All service tests |
+| `make build` | Compile all services |
+| `make docker-build` | Local Docker image builds |
+| `make local-up` | Start docker-compose infra |
+
+## PR Checklist
+
+- Tests pass for changed services (`make test-java` or `make test-go`)
+- Dockerfile builds successfully
+- Helm chart env vars match service expectations
+- No secrets committed in values or workflow files

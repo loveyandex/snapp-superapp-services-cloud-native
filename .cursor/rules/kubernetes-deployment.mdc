@@ -1,0 +1,44 @@
+---
+description: Helm, Argo CD, and Kubernetes deployment conventions
+globs: deploy/**
+alwaysApply: false
+---
+
+# Kubernetes & GitOps Conventions
+
+## Helm Charts
+
+Location: `deploy/helm/{service-name}/` (no `-java`/`-go` suffix).
+
+Standard chart files: `Chart.yaml`, `values.yaml`, `templates/deployment.yaml`, `service.yaml`, `hpa.yaml`, `_helpers.tpl`.
+
+`values.yaml` must include:
+- `image.repository`: `ghcr.io/snapp-superapp/{service}`
+- `image.tag`: managed by CI on `main` — do not hand-edit
+- `env`: DB and Kafka connection vars
+- `resources` limits/requests
+- `autoscaling` config (HPA enabled by default)
+
+## Argo CD Applications
+
+Location: `deploy/argocd-apps/{service}-{env}.yaml` where env is `dev`, `staging`, or `prod`.
+
+Each app must have:
+- `syncPolicy.automated` with `prune: true` and `selfHeal: true`
+- `syncOptions: [CreateNamespace=true]`
+- Environment-specific Helm value overrides (image tag, DB/Kafka hostnames)
+
+```yaml
+# ✅ Environment-specific DB host pattern
+env:
+  DB_HOST: postgres-auth.dev.svc.cluster.local
+  KAFKA_BOOTSTRAP_SERVERS: kafka.dev.svc.cluster.local:9092
+```
+
+Namespaces: `dev`, `staging`, `prod` (defined in `deploy/k8s-base/namespaces.yaml`).
+
+## Adding a New Service
+
+1. Copy an existing Helm chart and adapt names/env
+2. Create three Argo CD apps (dev, staging, prod)
+3. Update `.github/workflows/ci.yml` change detection and build matrix
